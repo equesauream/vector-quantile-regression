@@ -1,0 +1,38 @@
+\frametitle{Visualizing Heteroscedasticity}
+    \vspace{-1cm}
+    \begin{columns}
+        \begin{column}{0.5\textwidth}
+            \begin{center}
+\begin{tikzpicture}[scale=0.5, every node/.style={scale=0.8}]
+    % Draw axes
+    \draw[->, thick] (-0.5, 0) -- (8, 0) node[right] {Income $(Z)$};
+    \draw[->, thick] (0, -0.5) -- (0, 11) node[above] {Food Spending $(Y)$};
+
+    % Deterministic Jittered Fan Points
+    \foreach \x in {1, 2, ..., 7} {
+        \foreach \i in {-2, -1, 0, 1, 2} {
+            % Use sin(\x*\i) to create a "random-looking" offset
+            % \xjitter: small shift left/right
+            % \yjitter: shift up/down based on the index \i and the fan spread
+            \pgfmathsetmacro{\xjitter}{\x + sin(\x * 50 + \i * 100) * 0.2}
+            \pgfmathsetmacro{\yjitter}{\x + (\i * \x * 0.35) + cos(\x * 70 + \i * 120) * 0.3}
+
+            \fill[blue!70!black, opacity=0.8] (\xjitter, \yjitter) circle (2.5pt);
+        }
+    }
+
+    % OLS Line (The Mean)
+    \draw[red, very thick] (0,0) -- (8,8) node[right, font=\tiny] {OLS ($\beta_{mean}$)};
+
+    % Quantile Lines (The Quantiles)
+    \draw[green!70!black, very thick] (0,0) -- (8,6) node[right, font=\tiny] {0.25 Quantile ($\beta_{0.25}$)};
+    \draw[orange!70!black, very thick] (0,0) -- (8,10) node[right, font=\tiny] {0.75 Quantile ($\beta_{0.75}$)};
+\end{tikzpicture}
+    \end{center}
+        \end{column}
+        \hspace{2cm}
+        \begin{column}{0.4\textwidth}
+            Instead, we would like to capture the \textbf{conditional quantiles} of $Y$ given $Z$.
+        \end{column}
+    \end{columns}
+

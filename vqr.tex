@@ -1,0 +1,427 @@
+\documentclass{beamer}
+\usetheme{Antibes}
+\usepackage[utf8]{inputenc}
+\usepackage{amssymb, amsthm, amsmath}
+\usepackage{mathtools, soul, color, nicematrix, tikz, adjustbox}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+
+\newcommand{\N}{\mathbb N}
+\newcommand{\R}{\mathbb R}
+\newcommand{\E}{\mathbb E}
+\newcommand{\F}{\mathbb F}
+\renewcommand{\S}{\mathbb S}
+\newcommand{\Z}{\mathbb Z}
+\newcommand{\mA}{\mathcal A}
+\newcommand{\mL}{\mathcal L}
+\newcommand{\mP}{\mathcal P}
+\DeclareMathOperator*{\im}{im}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+\AtBeginSection[]{
+  \begin{frame}
+  \vfill
+  \centering
+  \begin{beamercolorbox}[sep=8pt,center,shadow=true,rounded=true]{title}
+    \usebeamerfont{title}\insertsectionhead\par%
+  \end{beamercolorbox}
+  \vfill
+  \end{frame}
+}
+
+\setbeamertemplate{footline}{
+  \leavevmode%
+  \hbox{%
+  \begin{beamercolorbox}[wd=.333333\paperwidth,ht=2.25ex,dp=1ex,center]{author in head/foot}%
+    \usebeamerfont{author in head/foot}\insertshortauthor
+  \end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.333333\paperwidth,ht=2.25ex,dp=1ex,center]{title in head/foot}%
+    \usebeamerfont{title in head/foot}\insertsectionhead
+  \end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.333333\paperwidth,ht=2.25ex,dp=1ex,right]{date in head/foot}%
+    \usebeamerfont{date in head/foot}\insertframenumber{} / \inserttotalframenumber\hspace*{2ex} 
+  \end{beamercolorbox}}%
+  \vskip0pt%
+}
+
+
+%Information to be included in the title page:
+
+
+\begin{document}
+
+\title{$P = NP$}
+\author{Frank Wang}
+\institute{University of Waterloo}
+\date{}
+\frame{\titlepage}
+
+\title{Vector Quantile Regression}
+\date{April 1, 2026}
+\frame{\titlepage}
+
+\begin{frame}{Outline}
+    \tableofcontents
+\end{frame}
+
+\section[Motivation]{Motivation}
+
+\begin{frame}[fragile]
+    \frametitle{Motivation: The mean is not good enough}
+    Suppose we have data on how families allocate their income (represented as the covariate $Z$) for food (represented as the response $Y$). We are interested in knowing how much more money families would spend on food if their income increases by \$1000.
+\end{frame}
+
+\begin{frame}[fragile]
+    \frametitle{Visualizing Heteroscedasticity}
+    \vspace{-1cm}
+    \begin{columns}
+        \begin{column}{0.5\textwidth}
+            \begin{center}
+\begin{tikzpicture}[scale=0.5, every node/.style={scale=0.8}]
+    % Draw axes
+    \draw[->, thick] (-0.5, 0) -- (8, 0) node[right] {Income $(Z)$};
+    \draw[->, thick] (0, -0.5) -- (0, 11) node[above] {Food Spending $(Y)$};
+    
+    % Deterministic Jittered Fan Points
+    \foreach \x in {1, 2, ..., 7} {
+        \foreach \i in {-2, -1, 0, 1, 2} {
+            % Use sin(\x*\i) to create a "random-looking" offset
+            % \xjitter: small shift left/right
+            % \yjitter: shift up/down based on the index \i and the fan spread
+            \pgfmathsetmacro{\xjitter}{\x + sin(\x * 50 + \i * 100) * 0.2}
+            \pgfmathsetmacro{\yjitter}{\x + (\i * \x * 0.35) + cos(\x * 70 + \i * 120) * 0.3}
+            
+            \fill[blue!70!black, opacity=0.8] (\xjitter, \yjitter) circle (2.5pt);
+        }
+    }
+
+    % OLS Line (The Mean)
+    \draw[red, very thick] (0,0) -- (8,8) node[right, font=\tiny] {OLS ($\beta_{mean}$)};
+\end{tikzpicture}
+    \end{center}
+        \end{column}
+        \hspace{1cm}
+        \begin{column}{0.5\textwidth}
+            The problem: our data may be \textbf{heteroscedastic} (the variance of $Y$ depends on $Z$).
+
+            \vspace{0.5cm}
+            
+            Ordinary least squares (in red) only captures the average relationship, but it fails to capture the increasing spread of $Y$ as $Z$ increases.
+        \end{column}
+    \end{columns}
+    
+\end{frame}
+
+\begin{frame}[fragile]
+    \frametitle{Visualizing Heteroscedasticity}
+    \vspace{-1cm}
+    \begin{columns}
+        \begin{column}{0.5\textwidth}
+            \begin{center}
+\begin{tikzpicture}[scale=0.5, every node/.style={scale=0.8}]
+    % Draw axes
+    \draw[->, thick] (-0.5, 0) -- (8, 0) node[right] {Income $(Z)$};
+    \draw[->, thick] (0, -0.5) -- (0, 11) node[above] {Food Spending $(Y)$};
+    
+    % Deterministic Jittered Fan Points
+    \foreach \x in {1, 2, ..., 7} {
+        \foreach \i in {-2, -1, 0, 1, 2} {
+            % Use sin(\x*\i) to create a "random-looking" offset
+            % \xjitter: small shift left/right
+            % \yjitter: shift up/down based on the index \i and the fan spread
+            \pgfmathsetmacro{\xjitter}{\x + sin(\x * 50 + \i * 100) * 0.2}
+            \pgfmathsetmacro{\yjitter}{\x + (\i * \x * 0.35) + cos(\x * 70 + \i * 120) * 0.3}
+            
+            \fill[blue!70!black, opacity=0.8] (\xjitter, \yjitter) circle (2.5pt);
+        }
+    }
+
+    % OLS Line (The Mean)
+    \draw[red, very thick] (0,0) -- (8,8) node[right, font=\tiny] {OLS ($\beta_{mean}$)};
+
+    % Quantile Lines (The Quantiles)
+    \draw[green!70!black, very thick] (0,0) -- (8,6) node[right, font=\tiny] {0.25 Quantile ($\beta_{0.25}$)};
+    \draw[orange!70!black, very thick] (0,0) -- (8,10) node[right, font=\tiny] {0.75 Quantile ($\beta_{0.75}$)};
+\end{tikzpicture}
+    \end{center}
+        \end{column}
+        \hspace{2cm}
+        \begin{column}{0.4\textwidth}
+            Instead, we would like to capture the \textbf{conditional quantiles} of $Y$ given $Z$.
+        \end{column}
+    \end{columns}
+    
+\end{frame}
+
+\begin{frame}{Univariate Quantile Regression (Koenker \& Bassett, 1978)}
+    Given a quantile $\tau \in (0, 1)$, define the check function (Pinball loss) $\rho_\tau : \R \to \R$ as
+    \[\rho_\tau(u) := u(\tau - \mathbb{I}_{u < 0}) = \begin{cases}
+        \tau u & \text{if } u \geq 0, \\
+        (\tau - 1) u & \text{if } u < 0.
+    \end{cases}\]
+
+\begin{center}
+    \begin{tikzpicture}
+        \begin{axis}[
+            axis lines = middle,
+            width=0.8\textwidth,  % Constrains width
+            height=4cm,           % Constrains height for bottom-half fit
+            xmin = -2, xmax = 2,
+            ymin = 0, ymax = 1.5,
+            xtick={-2, 0, 2},
+            ytick={0, 1},
+        ]
+            \addplot [thick, red, domain=-2:2, samples=100] {x > 0 ? 0.3*x : (0.3 - 1)*x};
+            
+            \node at (axis cs: 1.5, 0.3) [anchor=south, red, yshift = -3pt] {\tiny $\tau$};
+            \node at (axis cs: -1.5, 0.3) [anchor=south, red] {\tiny $1-\tau$};
+        \end{axis}
+    \end{tikzpicture}
+    \end{center}
+    
+\end{frame}
+
+
+\begin{frame}
+    \begin{columns}
+        \begin{column}{0.5\textwidth}
+            \begin{center}
+                \begin{block}{Ordinary Least Squares}
+                    \vspace{-0.5cm}
+                    \begin{align*}
+                        \hat{\beta}_{OLS} &= \argmin_{\beta \in \R^k} \sum_{i=1}^n (y_i - z_i^\top \beta)^2
+                    \end{align*}
+                \end{block}
+            \end{center}
+        \end{column}
+        \hspace{0.2cm}
+        \begin{column}{0.5\textwidth}
+            \begin{center}
+                \begin{block}{Quantile Regression}
+                    \vspace{-0.5cm}
+                    \begin{align*}
+                        \hat{\beta}_{\tau} &= \argmin_{\beta \in \R^k} \sum_{i=1}^n \rho_\tau(y_i - z_i^\top \beta)
+                    \end{align*}
+                \end{block}
+            \end{center}
+        \end{column}
+    \end{columns}
+    To solve the quantile regression subproblem, formulate it as an LP:
+    \begin{align*}
+        \min_{\beta, u, v} &\quad \tau \sum_{i=1}^n u_i + (1 - \tau) \sum_{i=1}^n v_i \\
+        \text{subject to} &\quad y_i - z_i^\top \beta = u_i - v_i, \quad u_i, v_i \geq 0, \quad i = 1, 2, ..., n.
+    \end{align*}
+\end{frame}
+
+\begin{frame}{The Regression Problem}
+    To put all the values of $\hat \beta_\tau$ for $\tau \in (0, 1)$ together, we can define the quantile regression process by integrating over $\tau$, so we wish to minimize
+    \[\min_{\hat \beta_\tau}\int_0^1 \rho_\tau(y - \underbrace{z^\top \hat\beta_\tau}_{:= q_z(\tau)}) d\tau \longleftrightarrow \min_{q}\E_{Y|Z, \tau}\left[\rho_\tau(Y - q(\tau, Z))\right]\]
+    On the left side, we have drawn our empirical data $(y, z)$, and on the right side, we have the population version of the problem. The goal of quantile regression is to find a function $q : (0, 1) \times \R^k \to \R$ that minimizes the expected check loss.
+\end{frame}
+
+\begin{frame}{Formal Definition}
+    \begin{definition}
+        For a random variable $Y$, let $F_Y$ be the cumulative distribution function (CDF) of $Y$. For $\tau \in (0, 1)$ (here, $\tau$ is known as the \textbf{rank}), the $\tau$-th quantile of $Y$ is defined as
+        \[Q_Y(\tau) := F_Y^{-1}(\tau) = \inf\{y \in \R : F_Y(y) \geq \tau\}\]
+    \end{definition}
+    Note: this definition only works for univariate random variables due to the total order on $\R$.
+\end{frame}
+
+\begin{frame}
+    \begin{theorem}[Koenker \& Bassett (1978)]
+        Let $Y$ be a random variable with CDF $F_Y$. Then for any $\tau \in (0, 1)$,
+        \[Q_Y(\tau) = \argmin_{q \in \R} \E_Y[\rho_\tau(Y - q)]\]
+    \end{theorem}
+    In the regression problem, we want to consider the \textbf{conditional quantiles} of $Y$ given $Z$:
+    \[Q_{Y \mid Z}(\tau, z) = \argmin_{q \in \R} \E_{Y, Z}[\rho_\tau(Y - q) \mid Z = z]\]
+    In practice, we often assume a linear specification for the quantiles:
+    \[Y = Q_{Y \mid Z}(\tau, z) = z^\top \beta_\tau\]
+\end{frame}
+
+\section[Defining Multivariate Quantiles]{Defining Multivariate Quantiles}
+
+\begin{frame}{Extension to Multivariate Quantiles }
+    Now, suppose $Y \in \R^d$ is multivarite. Our idea of quantile $\tau \in (0, 1)$ will be generalized to the \textbf{rank} $u \in (0, 1)^d$. To extend $Q_{Y \mid Z} : (0, 1)^d \times \R^k \to \R^d$ to the multivariate case, we need the following:
+    \begin{enumerate}
+        \item $Q_{Y \mid Z}(\cdot, z)$ must map $\mu$, the uniform distribution on $(0, 1)^d$ (the space of vector quantiles) to $\nu_z$, the distribution of $Y \mid Z = z$ for all $z \in \R^k$, i.e.
+        \[Q_{Y \mid Z}(\cdot, z)_{\#} \mu = F_{Y \mid Z}(\cdot \mid z)\]
+        \item $Q_{Y \mid Z}(\cdot, z)$ must be monotone to preserve the ordering of quantiles, i.e. $Q_{Y \mid Z}(\cdot, z) = \nabla_u \psi$ is the gradient of a convex function $\psi(u, z)$.
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}
+    \begin{block}{The univariate formulation}
+        \[\int_0^1 \rho_\tau(y - \underbrace{z^\top \hat\beta_\tau}_{:= q_z(\tau)}) d\tau \approx \E_{Y|Z}\left[\rho_\tau(Y - Q_{Y \mid Z}(\tau, Z))\right]\]
+    \end{block}
+    In the original univariate formulation, we wanted $Q_{Y \mid Z}(\tau, z)$ to minimize the expected check loss. 
+    
+    \vspace{0.5cm}
+
+    Note: this is equivalent to minimizing the Wasserstein-1 distance between the distribution of $Y | Z$ and the distribution of $Q_{Y \mid Z}(\tau, z)$ when $\tau \sim \text{Uniform}(0, 1)$.
+\end{frame}
+
+\begin{frame}
+    If we instead assume $Q_{Y \mid Z}(\cdot, z)$ to minimize the expected squared error, then by Brenier's theorem, $Q_{Y \mid Z}(\cdot, z)$ is the unique solution to the optimal transport problem
+    \[\min_{Q}\quad  \int_{(0, 1)^d}\|y - Q(u, z)\|^2d\mu(u)\quad : \quad Q(\cdot, z)_{\#} \mu = \nu_z\]
+\end{frame}
+
+\section[Vector Quantile Regression]{Vector Quantile Regression}
+
+\begin{frame}{Vector Quantile Regression}
+    Assume
+    \[Q_{Y\mid Z}(\tau, z) = \hat \beta(u)^\top f(Z)\]
+    where $f(Z)$ is a vector of feature functions of $Z$ and $\hat \beta(u)$ is a matrix of coefficients that depends on the rank $u$. In general, we take $f(Z)$ to include $1$ (for an intercept term), as well as some combination of polynomial, spline, or trigonometric functions of $Z$, e.g. $f(Z) = [1, Z]$ recovers linear quantile regression.
+
+    \vspace{0.5cm}
+
+    We must maintain that the map $u \mapsto \hat \beta(u)^\top f(Z)$ is monotone, i.e. is the gradient of a convex function. Then, we are interested in solving
+    \[\min_{\hat \beta}\quad  \int_{(0, 1)^d}\|y - \hat \beta(u)^\top f(Z)\|^2d\mu(u)\quad : \quad Q(\cdot, z)_{\#} \mu = \nu_z\]
+\end{frame}
+
+\section[Implementation]{Implementation}
+
+\begin{frame}{LP Discretization (Chernozhukov, Galichon, Hallin, \& Henry, 2016)}
+    Idea: discretize the VQR OT problem into a large linear program by turning the source and target distributions into empirical distributions. Then, solve the LP primal-dual pair using a standard solver (e.g. Gurobi).
+
+    \vspace{0.5cm}
+
+    $n$ = number of samples, $d$ = dimension of each response variable $y_i$, $m$ = number of samples in the source distribution (i.e. the number of ranks $u_j$ we want to consider), $r$ = number of features in $f(Z)$.
+
+    \vspace{0.5cm}
+
+    The LP discretization has $mn$ variables and $mr + n$ constraints.
+\end{frame}
+
+\begin{frame}{Entropic Regularization (Nouri, Carlier, Galichon, 2022)}
+    As before, the goal is to minimize the $W_2$ cost between the observed data points and the predicted quantile values. Use entropic regularization on the discretized problem: for a regularization parameter $\epsilon > 0$,
+    \[\min_{\pi \in \Pi(\mu, \nu_z), \beta_1, \ldots, \beta_m} \sum_{i \in [n]} \sum_{j \in [m]} \pi_{ij} \|y_i - \beta_j^\top f(z_i)\|^2 + \epsilon \sum_{i \in [n]} \sum_{j \in [m]} \pi_{ij} \log \pi_{ij}\]
+    Solve this with the Sinkhorn algorithm. Note that Sinkhorn preverse the monotonicity of the conditional quantile map.
+\end{frame}
+
+
+\begin{frame}{Expectation-Maximization (Dempster, Laird, Rubin, 1977)}
+    The algorithm finds the maximum likelihood estimator of $L(\hat\theta, y, Z)$, where $\hat \theta$ is a parameter of the likelihood function, and $(y, Z)$ are observations.
+    \begin{enumerate}
+        \item Expectation step. Given the observed data and our current parameter estimate, we compute the expected value of the log-likelihood:
+        \[Q(\theta \mid \theta^{(t)}) = E_{Z \mid Y, \theta^{(t)}}[\log L(\theta; y, Z)]\]
+        \item Maximization step. We update the parameter that maximizes this expectation.
+        \[\theta^{(t + 1)} = \argmax_\theta Q(\theta \mid \theta^{(t)})\]
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}{An EM-Like Idea (Yu, Moyeed, 2001)}
+    EM alternates between updating latent beliefs (expectation of the log-likelihood given data and parameter) and updating model parameters. Yu, Moyeed and other researches used EM-like algorithms to solve the univariate quantile regression, and I looked to extend it to solving vector quantile regression. Our problem is 
+    \[\min_{\pi, \beta_1, \ldots, \beta_m} \sum_{i \in [n]} \sum_{i \in [m]} \pi_{ij} \underbrace{\left\|y_i - \beta_j^\top f(z_i)\right\|^2}_{:= C_{ij}}\]
+    Here, we are minimizing over two variables $\pi$ and $\beta$, so we will alternate minimizing them.
+\end{frame}
+
+\begin{frame}{An EM-Like Idea}
+    \textbf{Step 1: Assignment}
+
+    \vspace{0.5cm}
+
+    Find $\pi \in \{0, 1\}^{m \times n}$ to minimize $\sum_{i \in [n], j \in [m]} \pi_{ij} C_{ij}$.
+
+    \vspace{0.5cm}
+    \textbf{Step 2: Regression}
+
+    \vspace{0.5cm}
+
+    For each $j \in [m]$, solve the OLS problem to update $\hat \beta_j$; namely,
+    \[\hat \beta_j = \left(\sum_{i : \pi_{ij} = 1} f(z_i) f(z_i)^\top\right)^{-1} \left(\sum_{i : \pi_{ij} = 1} f(z_i) y_i^\top\right)\]
+    \textbf{Step 3: Repeat until convergence}
+\end{frame}
+
+\begin{frame}{An EM-Like Idea}
+    \textbf{Step 1: Assignment}
+
+    \vspace{0.5cm}
+
+    Find $\pi \in \{0, 1\}^{m \times n}$ to minimize $\sum_{i \in [n], j \in [m]} \pi_{ij} C_{ij}$.
+
+    \vspace{0.5cm}
+
+    This is a linear assignment problem: phrased as an IP, it is
+    \[\min \sum_{i \in [n], j \in [m]} \pi_{ij}C_{ij} \quad : \quad \begin{cases}
+        \sum_{i \in [n]} x_{ij} = 1, \sum_{j \in [m]} x_{ij} = 1, \forall i, j\\
+        0 \le x \le 1, \quad x \in \Z
+    \end{cases}\]
+    The constraint matrix is totally unimodular, so the LP relaxation admits an integer solution. In practice, this is solved with the Hungarian algorithm $O(m^2n)$. This is the dominating factor in the EM-Like idea.
+\end{frame}
+
+\begin{frame}{EM-Like but Greedy}
+    Since the assignment problem is the main bottleneck in the EM-Like algorithm, an idea I had was to switch the exact solution to the assignment problem with a greedy or approximate solution.
+
+    \vspace{0.5cm}
+
+    One major drawback is that the solution may fail to be monotone.
+\end{frame}
+
+\begin{frame}{Summary of methods}
+\begin{adjustbox}{width=\textwidth}
+\begin{tabular}{l|l|l|l|l}
+    \textbf{Metric} & \textbf{Exact LP} & \textbf{Entropic} & \textbf{EM-Like} & \textbf{Greedy} \\
+    \hline
+    \textbf{Algorithms} & Interior Point & Sinkhorn & Matching, OLS & Greedy matching \\
+    \hline
+    \textbf{Runtime} & $O((nm)^{2.5})$ & $O(nm)$ / iter & $O(m^2n)$ / iter & $O(n^2)$ / iter \\
+    \hline
+    \textbf{Type} & Exact & Approximate & Exact & Approximate
+\end{tabular}
+\end{adjustbox}
+
+\vspace{0.5cm}
+
+    Some notes:
+    \begin{itemize}
+        \item The EM-Like algorithms converge very fast (less than 5 iterations)
+        \item I ran Sinkhorn for a max of 500 iterations
+        \item I used a greedy algorithm, but an approximate solution may be more accurate and/or faster
+    \end{itemize}
+\end{frame}
+
+\begin{frame}
+    \includegraphics[trim={2.5cm 0 2.5cm 0}, clip, width=\textwidth]{comparison_plot.png}
+\end{frame}
+
+\section[Comparing VQR to Componentwise QR]{Comparing VQR to Componentwise QR}
+
+\begin{frame}{The Engel Dataset}
+    The Engel Dataset from 1857 comprises of data from 199 Belgian working-class households and their spendings on a number of categories such as food expenditure, housing expenditure, etc..
+
+    \vspace{0.5cm}
+
+    Charlier, Chernozhukov, and Galichon compared vector quantile regression to componentwise quantile regression, using $f(Z) = [1, Z]$, where $Z$ is the income of the household, and using $Y_1$ as the food expenditure, and $Y_2$ as the housing and domestic fuel expenditure.
+\end{frame}
+
+\begin{frame}{Component-wise QR}
+    \begin{center}
+        \includegraphics[scale=0.23]{cqr.png}
+    \end{center}
+\end{frame}
+
+\begin{frame}{Vector QR}
+    This is the predicted outcome on total expenditure equal to median value, that is, $Z = 883.99$.
+    \begin{center}
+        \includegraphics[scale=0.25]{vqr1.png}\includegraphics[scale=0.25]{vqr2.png}
+    \end{center}
+    Component-wise QR failed to capture the negative correlation between food and housing expenditure.
+\end{frame}
+
+
+\section[References]{References}
+
+\begin{frame}[shrink=20]{References}
+    \begin{enumerate}
+        \item Carlier, G., Chernozhukov, V., \& Galichon, A. (2016). Vector quantile regression: An optimal transport approach. The Annals of Statistics, 44(3), 1165-1192.
+        \item Chernozhukov, V., Galichon, A., Hallin, M., \& Henry, M. (2017). Monge-Kantorovich depth, quantiles, ranks and signs. The Annals of Statistics, 45(1), 223-256.
+        \item Dempster, A. P., Laird, N. M., \& Rubin, D. B. (1977). Maximum likelihood from incomplete data via the EM algorithm. Journal of the Royal Statistical Society: Series B (Methodological), 39(1), 1-22.
+        \item Galichon, A. (2016). Optimal Transport Methods in Economics. Princeton University Press.
+        \item Koenker, R., \& Bassett, G. (1978). Regression quantiles. Econometrica: journal of the Econometric Society, 33-50.
+        \item Yu, K., \& Moyeed, R. A. (2001). Bayesian quantile regression. Statistics \& Probability Letters, 54(4), 437-447.
+    \end{enumerate}
+\end{frame}
+
+\end{document}
